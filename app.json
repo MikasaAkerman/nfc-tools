@@ -9,7 +9,15 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NFCReaderUsageDescription": "此应用需要使用 NFC 功能来读取和写入 NFC 标签数据",
+        "com.apple.developer.nfc.readersession.formats": [
+          "NDEF",
+          "NDEF"
+        ]
+      },
+      "bundleIdentifier": "com.modianhealth.nfctools"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +28,10 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.lucas.nfctools"
+      "package": "com.modianhealth.nfctools",
+      "permissions": [
+        "android.permission.NFC"
+      ]
     },
     "web": {
       "output": "static",
@@ -38,6 +49,23 @@
           "dark": {
             "backgroundColor": "#000000"
           }
+        }
+      ],
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "此应用需要使用 NFC 功能来读取和写入 NFC 标签数据"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+            "android": {
+              "extraMavenRepos": ["../../node_modules/@notifee/react-native/android/libs"]
+            },
+            "ios": {
+              "deploymentTarget": "15.1"
+            }
         }
       ]
     ],

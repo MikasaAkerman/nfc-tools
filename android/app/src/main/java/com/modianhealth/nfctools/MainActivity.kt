@@ -1,4 +1,4 @@
-package com.lucas.nfctools
+package com.modianhealth.nfctools
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

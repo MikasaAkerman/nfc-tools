@@ -1,4 +1,4 @@
-package com.lucas.nfctools
+package com.modianhealth.nfctools
 
 import android.app.Application
 import android.content.res.Configuration

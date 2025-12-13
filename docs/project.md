@@ -7,9 +7,11 @@
 
 核心特点：
 
-* **以 CSV 格式直接存储在 NFC 标签的 NDEF 中**
-* **通过“数据模板”定义字段结构、字段顺序、字段长度**
+* **以 JSON 格式直接存储在 NFC 标签的 NDEF 中**
+* **通过“数据模板”定义字段结构、字段类型、字段长度**
 * **模板与芯片型号绑定，自动限制字段数量与最大存储量**
+* **字段英文标识（key）自动生成，用户只需定义中文标识（label）**
+* **支持多种数据类型：文本、整数、小数、布尔、日期、时间、日期时间**
 * **支持基于数据字段的本地提醒（如浇水日期提醒）**
 * **支持 NFC 标签读写、格式化、重写**
 
@@ -47,22 +49,30 @@
 ### NFC 标签
 
 * NDEF 格式
-* 内容以 **纯文本 CSV** 保存（UTF-8）
+* 内容以 **JSON 字符串**保存（UTF-8）
 
 格式：
 
-```
-<CSV string>
+```json
+{
+  "key1": "value1",
+  "key2": "value2",
+  ...
+}
 ```
 
 示例：
 
+```json
+{
+  "a1b2c3d": "玫瑰",
+  "e4f5g6h": 7,
+  "i7j8k9l": "2025-01-04",
+  "m0n1o2p": "放在明亮处"
+}
 ```
-plant_name,rose
-water_cycle_days,7
-last_water_date,2025-01-04
-note,放在明亮处
-```
+
+> 注意：字段的 key 是自动生成的随机标识符，用于 JSON 存储；label 是用户定义的中文标识，用于界面显示。
 
 ---
 
@@ -75,7 +85,7 @@ note,放在明亮处
 | NTAG216           | 888 bytes | ~860 bytes   | 高容量  |
 | Mifare Ultralight | 48 bytes  | ~32 bytes    | 极低容量 |
 
-> 模板创建时必须选择芯片型号，根据容量自动计算最大 CSV 大小。
+> 模板创建时必须选择芯片型号，根据容量自动计算最大 JSON 大小。
 
 ---
 
@@ -102,12 +112,24 @@ Template {
 ```
 Field {
   id: string
-  key: string            // 字段名，如 last_water_date
-  label: string          // UI 显示标题，如 “上次浇水”
-  type: "text" | "number" | "date"
-  maxLength: number      // 字段内容最大长度（限制 CSV 预估大小）
+  key: string            // 自动生成的英文标识符（随机字符串）
+  label: string          // UI 显示标题（中文标识），如 "上次浇水"
+  type: "text" | "integer" | "float" | "bool" | "date" | "time" | "datetime"
+  maxLength: number      // 字段内容最大长度
 }
 ```
+
+**字段类型说明**：
+
+* **text（文本）**：需要用户设置最大长度（1-1000 字符）
+* **integer（整数）**：固定长度 11 字节（支持 -2147483648 到 2147483647）
+* **float（小数）**：固定长度 15 字节（例如：-123.456789）
+* **bool（布尔）**：固定长度 5 字节（true 或 false）
+* **date（日期）**：固定长度 10 字节（格式：yyyy-MM-dd）
+* **time（时间）**：固定长度 8 字节（格式：HH:mm:ss）
+* **datetime（日期时间）**：固定长度 19 字节（格式：yyyy-MM-dd HH:mm:ss）
+
+> 注意：字段的 key 由系统自动生成，用户只需定义 label（中文标识）。这样可以避免用户输入错误的 key 格式，同时保证 key 的唯一性。
 
 ---
 
@@ -116,8 +138,13 @@ Field {
 #### ① 创建模板
 
 * 选择芯片型号 → 自动显示最大容量
-* 添加字段（需要输入 key / label / type / maxLength）
-* 系统实时计算 CSV 的“最大可能大小”
+* 添加字段（只需输入 label / type / maxLength，key 自动生成）
+  * label：中文标识（必填）
+  * type：字段类型（必填）
+  * maxLength：最大长度
+    * 文本类型：需要设置（1-1000）
+    * 其他类型：自动设置为固定值，不可编辑
+* 系统实时计算 JSON 的"最大可能大小"
 
   * 若超过芯片最大容量 → 阻止保存
 
@@ -138,25 +165,29 @@ Field {
 
 1. 用户选择模板
 2. 用户填写字段内容
-3. 系统将内容格式化为 CSV 字符串
-4. **检查 CSV 字节长度 ≤ 模板.maxBytes**
+3. 系统将内容格式化为 JSON 字符串
+4. **检查 JSON 字节长度 ≤ 模板.maxBytes**
 5. 写入标签
 6. 若字段包含需要提醒的字段，则创建本地通知任务
 
 ---
 
-### CSV 字符串生成规则
+### JSON 字符串生成规则
 
-```
-key,value
-key,value
-...
+```json
+{
+  "key1": "value1",
+  "key2": "value2",
+  ...
+}
 ```
 
 注意事项：
 
-* 特殊字符（逗号、换行）需进行 CSV 转义
+* 使用标准的 JSON 格式
+* 所有值都以字符串形式存储（包括数字）
 * UTF-8 编码长度必须在写入前校验
+* JSON 结构开销（大括号、引号、逗号等）已计入容量计算
 
 ---
 
@@ -164,21 +195,23 @@ key,value
 
 读取后数据结构示例：
 
-```
+```json
 {
-  templateId: "template123",
-  chipType: "NTAG215",
-  parsedData: {
-    plant_name: "rose",
-    last_water_date: "2025-01-04",
-    note: "放在明亮处"
-  }
+  "templateId": "template123",
+  "chipType": "NTAG215",
+  "data": {
+    "a1b2c3d": "玫瑰",
+    "e4f5g6h": "7",
+    "i7j8k9l": "2025-01-04",
+    "m0n1o2p": "放在明亮处"
+  },
+  "rawJSON": "{\"a1b2c3d\":\"玫瑰\",\"e4f5g6h\":\"7\",\"i7j8k9l\":\"2025-01-04\",\"m0n1o2p\":\"放在明亮处\"}"
 }
 ```
 
 读取动作：
 
-* NFC 扫描 → 解析 NDEF → 解析 CSV → 匹配模板 → 显示表单页面
+* NFC 扫描 → 解析 NDEF → 解析 JSON → 匹配模板 → 显示表单页面
 * 若字段含日期，则执行「是否需要提醒」检查
 
 ---
@@ -187,11 +220,11 @@ key,value
 
 ### 逻辑
 
-例如字段：
+例如字段（通过 label 匹配）：
 
 ```
-last_water_date
-water_cycle_days
+label: "上次浇水日期" (key: 自动生成)
+label: "浇水周期（天）" (key: 自动生成)
 ```
 
 系统每天本地检测：
@@ -244,14 +277,14 @@ type Field = {
 
 ---
 
-## 6.2 标签数据（CSV 转换后结构）
+## 6.2 标签数据（JSON 转换后结构）
 
 ```ts
 type TagData = {
-  templateId: string;
-  chipType: string;
+  templateId?: string; // 可选，如果能够匹配到模板
+  chipType?: string;
   data: Record<string, string | number>;
-  rawCSV: string;
+  rawJSON: string; // JSON 字符串
 };
 ```
 
@@ -274,15 +307,17 @@ type TagData = {
 * 输入模板名称
 * 选择芯片型号
 * 字段列表（可添加、编辑、删除字段）
-* 实时显示“预计 CSV 最大长度 / 芯片容量”
+  * 添加字段时只需输入中文标识（label）、类型和长度
+  * 字段 key 自动生成，无需用户输入
+* 实时显示"预计 JSON 最大长度 / 芯片容量"
 
 ---
 
 ## 页面 3：标签写入页面
 
 * 选择模板
-* 自动生成表单
-* 提交后生成 CSV → NFC 写入
+* 根据模板字段自动生成表单
+* 提交后生成 JSON → NFC 写入
 
 ---
 
@@ -301,43 +336,57 @@ type TagData = {
 
 ---
 
-## 8.1 估算 CSV 最大长度算法
+## 8.1 估算 JSON 最大长度算法
 
 ```
-total = 0
+total = 2  // 开始和结束的大括号 {}
 for each field:
-    total += len(field.key) + 1 + field.maxLength + 1  // key,value\n
+    overhead = 8  // ", "key": " 等 JSON 结构字符
+    keyLength = UTF8字节长度(field.key)
+    valueLength = field.maxLength + 2  // 值长度 + 引号
+    total += overhead + keyLength + valueLength
 return total
 ```
 
+**字段类型固定长度**：
+* integer: 11 字节
+* float: 15 字节
+* bool: 5 字节
+* date: 10 字节
+* time: 8 字节
+* datetime: 19 字节
+* text: 用户设置（1-1000）
+
 ---
 
-## 8.2 CSV 编码校验
+## 8.2 JSON 编码校验
 
 ```ts
-const bytes = new TextEncoder().encode(csvString);
-if (bytes.length > template.maxBytes) {
-    throw new Error("CSV too large");
+const jsonString = JSON.stringify(data);
+const byteLength = getUTF8ByteLength(jsonString);
+if (byteLength > template.maxBytes) {
+    throw new Error("JSON too large");
 }
 ```
 
 ---
 
-## 8.3 CSV 解析
+## 8.3 JSON 解析
 
-* 逐行 split
-* 针对 value 做反转义
-* 拼成 key/value map
+```ts
+const data = JSON.parse(jsonString);
+// 返回 Record<string, string | number>
+```
 
 ---
 
 ## 8.4 本地提醒任务生成
 
-当字段包含：
+当字段包含（通过 label 匹配）：
 
 ```
-last_water_date
-water_cycle_days
+label: "上次浇水日期" (key: 自动生成)
+label: "浇水周期（天）" (key: 自动生成)
 ```
 
 时：
